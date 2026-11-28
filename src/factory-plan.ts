@@ -22,7 +22,7 @@ export type OwnedFile = { path: string; sha256: string };
 export type Manifest = { version: 1; files: OwnedFile[] };
 export const MANIFEST = ".slopgate/manifest.json";
 export const JOURNAL = ".slopgate/transaction.json";
-export const COMMON = [
+const COMMON = [
 	"guidance.md",
 	"capabilities.json",
 	"schemas/adoption.v1.schema.json",

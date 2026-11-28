@@ -35,12 +35,13 @@ jobs:
           git --version
       - run: bun install --frozen-lockfile
       - name: Factory unit, recovery, CLI and packed-package tests
-        run: bun test test/factory.test.ts test/factory-recovery.test.ts test/factory-cli.test.ts
+        run: bun test test/factory.test.ts test/factory-recovery.test.ts test/factory-cli.test.ts test/factory-guards.test.ts
       - name: Typecheck
         if: ${{ !cancelled() }}
         run: bun run typecheck
       # Observational only. Existing CI remains the gate authority.
       - name: Exact-head formatter, knip and coverage diagnostics
+        id: diagnostics
         if: ${{ !cancelled() }}
         env:
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
@@ -92,6 +93,61 @@ jobs:
                   annotations.append(f"::notice title={label} {index}/{len(chunks)}::head={head} sha256={digest} gzip-base64={chunk}")
           if len(annotations) > 45:
               raise RuntimeError("diagnostics exceed annotation budget; no partial payload emitted")
-          for annotation in annotations:
+          # GitHub retains at most ten notices per step. Emit bounded batches below.
+          (pathlib.Path(os.environ["RUNNER_TEMP"]) / "slopgate-diagnostics.json").write_text(json.dumps(annotations))
+          PY
+      - name: Diagnostic annotations 1/5
+        if: ${{ !cancelled() && steps.diagnostics.outcome == 'success' }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          annotations = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "slopgate-diagnostics.json").read_text())
+          if len(annotations) > 45:
+              raise RuntimeError("diagnostics exceed annotation budget")
+          for annotation in annotations[0:9]:
+              print(annotation)
+          PY
+      - name: Diagnostic annotations 2/5
+        if: ${{ !cancelled() && steps.diagnostics.outcome == 'success' }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          annotations = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "slopgate-diagnostics.json").read_text())
+          if len(annotations) > 45:
+              raise RuntimeError("diagnostics exceed annotation budget")
+          for annotation in annotations[9:18]:
+              print(annotation)
+          PY
+      - name: Diagnostic annotations 3/5
+        if: ${{ !cancelled() && steps.diagnostics.outcome == 'success' }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          annotations = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "slopgate-diagnostics.json").read_text())
+          if len(annotations) > 45:
+              raise RuntimeError("diagnostics exceed annotation budget")
+          for annotation in annotations[18:27]:
+              print(annotation)
+          PY
+      - name: Diagnostic annotations 4/5
+        if: ${{ !cancelled() && steps.diagnostics.outcome == 'success' }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          annotations = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "slopgate-diagnostics.json").read_text())
+          if len(annotations) > 45:
+              raise RuntimeError("diagnostics exceed annotation budget")
+          for annotation in annotations[27:36]:
+              print(annotation)
+          PY
+      - name: Diagnostic annotations 5/5
+        if: ${{ !cancelled() && steps.diagnostics.outcome == 'success' }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          annotations = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "slopgate-diagnostics.json").read_text())
+          if len(annotations) > 45:
+              raise RuntimeError("diagnostics exceed annotation budget")
+          for annotation in annotations[36:45]:
               print(annotation)
           PY
