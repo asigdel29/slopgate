@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "taskId": "fixture-task",
+  "owner": "fixture-builder",
+  "headSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "configSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "checks": [{"id": "unit", "status": "skipped", "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "artifact": "fixture://not-run"}],
+  "review": {"sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "status": "changes-requested", "human": false, "artifact": "fixture://no-review"},
+  "duplicatePrCheck": {"sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "status": "clear", "artifact": "fixture://invented-pr-list"},
+  "benchmark": {"onboardingSeconds": null, "ciSeconds": null, "reviewRounds": null, "escapedDefects": null, "costPerAcceptedChange": null, "currency": "USD"}
+}

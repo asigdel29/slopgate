@@ -2,27 +2,10 @@
   "name": "slopgate",
   "version": "0.1.0",
   "description": "CI gate for the code-degradation metrics from SlopCodeBench (arXiv:2603.24755): structural erosion and verbosity, for TypeScript, Swift and Kotlin.",
-  "keywords": [
-    "ast-grep",
-    "ci",
-    "code-quality",
-    "cyclomatic-complexity",
-    "static-analysis",
-    "technical-debt"
-  ],
+  "keywords": ["ast-grep", "ci", "code-quality", "cyclomatic-complexity", "static-analysis", "technical-debt"],
   "license": "MIT",
-  "bin": {
-    "slopgate": "./bin/slopgate.ts"
-  },
-  "files": [
-    "bin",
-    "src",
-    "structural",
-    "rules",
-    "examples",
-    ".claude/skills",
-    ".github/instructions"
-  ],
+  "bin": { "slopgate": "./bin/slopgate.ts" },
+  "files": ["bin", "src", "structural", "rules", "examples", "factory", ".claude/skills", ".github/instructions"],
   "type": "module",
   "scripts": {
     "check": "bun scripts/check.ts fmt:check lint typecheck knip slop coverage",
@@ -37,10 +20,7 @@
     "coverage": "sh scripts/coverage-gate.sh",
     "self": "bun bin/slopgate.ts --report"
   },
-  "dependencies": {
-    "@ast-grep/cli": "0.51.3",
-    "jscpd": "5.4.3"
-  },
+  "dependencies": { "@ast-grep/cli": "0.51.3", "jscpd": "5.4.3" },
   "devDependencies": {
     "@types/bun": "1.4.4",
     "knip": "6.46.1",

@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "masterId": "fixture-master",
+  "taskId": "fixture-task",
+  "headSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "tasks": [{"id": "fixture-task", "parentId": "fixture-master", "owner": "fixture-builder", "taggedOwner": "fixture-builder", "dependsOn": [], "status": "claimed"}],
+  "claim": {"owner": "fixture-builder", "branch": "fixture/task", "sandbox": {"isolated": true, "network": "deny", "secrets": "none", "resourceLimit": "fixture only: 2 CPUs, 2 GiB, 5 minute wall limit"}}
+}
