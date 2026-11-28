@@ -1,6 +1,6 @@
 // Create-only staged installation. Journal recovery compares hard-link identity,
 // not merely content, so an unrelated concurrently created file is not removed.
-import { link, lstat, mkdir, mkdtemp, readFile, rm, unlink, writeFile } from "node:fs/promises";
+import { link, lstat, mkdir, mkdtemp, rm, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join, realpath } from "node:path";
 import { isRecord } from "./config.ts";
 import { readJson } from "./factory-schema.ts";
@@ -96,10 +96,11 @@ export async function rollback(target: string): Promise<void> {
   if (await exists(await safePath(root, JOURNAL))) { await recover(root); return; }
   const path = await safePath(root, MANIFEST);
   if (!(await exists(path))) return;
-  const original = await readFile(path, "utf8");
+  // Check file type before reading bytes; a symlink must never be followed.
   const manifest = owned(await readJson(path));
+  const original = await fingerprint(root, MANIFEST);
   for (const file of manifest.files) if (await fingerprint(root, file.path) !== file.sha256) throw new Error(`rollback conflict: ${file.path}; no files removed`);
-  if (await readFile(path, "utf8") !== original) throw new Error("ownership changed during rollback");
+  if (await fingerprint(root, MANIFEST) !== original) throw new Error("ownership changed during rollback");
   for (const file of manifest.files.toReversed()) await unlink(await safePath(root, file.path));
   await unlink(path);
   // Leave directories and all unowned files alone.
