@@ -1,0 +1,41 @@
+# Run real Bun factory tests against the exact proposed head, without write credentials.
+name: Factory acceptance
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'bin/**'
+      - 'factory/**'
+      - 'examples/factory/**'
+      - 'test/**'
+      - 'package.json'
+      - 'bun.lock'
+      - '.bun-version'
+      - '.github/workflows/factory-acceptance.yml'
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: .bun-version
+      - name: Record exact code and tool versions
+        run: |
+          git rev-parse HEAD
+          bun --version
+          node --version
+          npm --version
+          git --version
+      - run: bun install --frozen-lockfile
+      - name: Factory unit, recovery, CLI and packed-package tests
+        run: bun test test/factory.test.ts test/factory-recovery.test.ts test/factory-cli.test.ts
+      - name: Typecheck
+        if: ${{ !cancelled() }}
+        run: bun run typecheck

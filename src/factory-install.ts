@@ -1,7 +1,7 @@
 // Create-only staged installation. Journal recovery compares hard-link identity,
 // not merely content, so an unrelated concurrently created file is not removed.
-import { link, lstat, mkdir, mkdtemp, rm, unlink, writeFile } from "node:fs/promises";
-import { basename, dirname, join, realpath } from "node:path";
+import { link, lstat, mkdir, mkdtemp, realpath, rm, unlink, writeFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { isRecord } from "./config.ts";
 import { readJson } from "./factory-schema.ts";
 import { bundle, digest, exists, fingerprint, json, JOURNAL, MANIFEST, owned, plan, safePath } from "./factory-plan.ts";
