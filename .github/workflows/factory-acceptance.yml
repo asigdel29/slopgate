@@ -39,3 +39,59 @@ jobs:
       - name: Typecheck
         if: ${{ !cancelled() }}
         run: bun run typecheck
+      # Observational only. Existing CI remains the gate authority.
+      - name: Exact-head formatter, knip and coverage diagnostics
+        if: ${{ !cancelled() }}
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 - <<'PY'
+          import base64, gzip, hashlib, json, os, pathlib, subprocess, tempfile
+          repo = pathlib.Path.cwd()
+          head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          if head != os.environ["EXPECTED_HEAD"]:
+              raise RuntimeError("diagnostics checkout is not the requested PR head")
+          subprocess.run(["git", "diff", "--exit-code", "HEAD", "--"], check=True)
+          def run(args, cwd=repo):
+              result = subprocess.run(args, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
+              return {"argv": args, "exitCode": result.returncode, "outputBase64": base64.b64encode(result.stdout).decode()}
+          payloads = {"knip": run(["bun", "run", "knip"])}
+          payloads["coverage"] = run(["bun", "run", "coverage"])
+          lcov = repo / "coverage/lcov.info"
+          payloads["coverage"]["lcovBase64"] = base64.b64encode(lcov.read_bytes()).decode() if lcov.is_file() else None
+          tracked = subprocess.check_output(["git", "ls-files", "-z"]).decode().split(chr(0))
+          with tempfile.TemporaryDirectory(prefix="slopgate-diagnostics-") as directory:
+              sandbox = pathlib.Path(directory)
+              archive = sandbox / "source.tar"
+              with archive.open("wb") as stream:
+                  subprocess.run(["git", "archive", "HEAD"], stdout=stream, check=True)
+              source = sandbox / "source"
+              source.mkdir()
+              subprocess.run(["tar", "-xf", str(archive), "-C", str(source)], check=True)
+              (source / "node_modules").symlink_to(repo / "node_modules", target_is_directory=True)
+              formatted = run(["bun", "run", "fmt"], source)
+              changes = []
+              for name in tracked:
+                  if not name or (repo / name).is_symlink() or not (repo / name).is_file():
+                      continue
+                  before = (repo / name).read_bytes()
+                  after = (source / name).read_bytes()
+                  if before != after:
+                      blob = hashlib.sha1(b"blob " + str(len(before)).encode() + bytes([0]) + before).hexdigest()
+                      changes.append({"path": name, "baseBlob": blob, "contentBase64": base64.b64encode(after).decode()})
+              formatted["files"] = changes
+              payloads["format"] = formatted
+          # Lossless, digest-bound public source diagnostics, readable through the annotations API.
+          annotations = []
+          for label, data in payloads.items():
+              raw = json.dumps({"headSha": head, **data}, separators=(",", ":")).encode()
+              digest = hashlib.sha256(raw).hexdigest()
+              encoded = base64.b64encode(gzip.compress(raw, mtime=0)).decode()
+              chunks = [encoded[index:index + 3800] for index in range(0, len(encoded), 3800)]
+              for index, chunk in enumerate(chunks, 1):
+                  annotations.append(f"::notice title={label} {index}/{len(chunks)}::head={head} sha256={digest} gzip-base64={chunk}")
+          if len(annotations) > 45:
+              raise RuntimeError("diagnostics exceed annotation budget; no partial payload emitted")
+          for annotation in annotations:
+              print(annotation)
+          PY

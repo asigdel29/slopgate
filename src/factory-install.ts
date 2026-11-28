@@ -97,7 +97,7 @@ async function recoverFailure(root: string, stage: string, journalCreated: boole
 		await recover(root);
 	} catch (recovery) {
 		throw new AggregateError([error, recovery], "installation failed; recovery journal retained", {
-			cause: error,
+			cause: recovery,
 		});
 	}
 }
