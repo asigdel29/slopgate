@@ -10,13 +10,19 @@ import { digest, json, JOURNAL, MANIFEST } from "../src/factory-plan.ts";
 async function cli(root: string, ...args: string[]) {
 	const bun = Bun.which("bun");
 	if (!bun) throw new Error("Bun executable is required for CLI acceptance");
-	const process = Bun.spawn([bun, join(PACKAGE_DIR, "bin/slopgate.ts"), "factory", ...args, "--root", root], {
-		cwd: root,
-		env: { PATH: Bun.env.PATH ?? "", HOME: root, TMPDIR: tmpdir() },
-		stdout: "pipe", stderr: "pipe",
-	});
+	const process = Bun.spawn(
+		[bun, join(PACKAGE_DIR, "bin/slopgate.ts"), "factory", ...args, "--root", root],
+		{
+			cwd: root,
+			env: { PATH: Bun.env.PATH ?? "", HOME: root, TMPDIR: tmpdir() },
+			stdout: "pipe",
+			stderr: "pipe",
+		},
+	);
 	const [stdout, stderr, code] = await Promise.all([
-		new Response(process.stdout).text(), new Response(process.stderr).text(), process.exited,
+		new Response(process.stdout).text(),
+		new Response(process.stderr).text(),
+		process.exited,
 	]);
 	return { stdout, stderr, code };
 }
@@ -26,14 +32,21 @@ test("external repository CLI adoption and evidence matrix", async () => {
 	const root = await mkdtemp(join(tmpdir(), "factory-cli-"));
 	try {
 		await Bun.$`git init -q ${root}`.quiet();
-		await writeFile(join(root, "package.json"), json({ private: true, scripts: { test: "bun test" } }));
-		const config = JSON.parse(await readFile(join(PACKAGE_DIR, "examples/factory/adoption.json"), "utf8"));
+		await writeFile(
+			join(root, "package.json"),
+			json({ private: true, scripts: { test: "bun test" } }),
+		);
+		const config = JSON.parse(
+			await readFile(join(PACKAGE_DIR, "examples/factory/adoption.json"), "utf8"),
+		);
 		const configPath = join(root, "factory.adoption.json");
 		const planPath = join(root, "reviewed-plan.json");
 		await writeFile(configPath, json(config));
 		const first = await cli(root, "plan");
 		expect(first.code).toBe(0);
-		expect(JSON.parse(first.stdout).files.every((file: { state: string }) => file.state === "create")).toBe(true);
+		expect(
+			JSON.parse(first.stdout).files.every((file: { state: string }) => file.state === "create"),
+		).toBe(true);
 		expect(await Bun.file(join(root, MANIFEST)).exists()).toBe(false);
 		await writeFile(planPath, first.stdout);
 		expect((await cli(root, "init", "--plan", planPath)).code).toBe(2);
@@ -43,13 +56,19 @@ test("external repository CLI adoption and evidence matrix", async () => {
 		const before = await readFile(join(root, MANIFEST), "utf8");
 		const again = await cli(root, "plan");
 		expect(again.code).toBe(0);
-		expect(JSON.parse(again.stdout).files.every((file: { state: string }) => file.state === "unchanged")).toBe(true);
+		expect(
+			JSON.parse(again.stdout).files.every((file: { state: string }) => file.state === "unchanged"),
+		).toBe(true);
 		await writeFile(planPath, again.stdout);
 		expect((await cli(root, "init", "--plan", planPath, "--approve")).code).toBe(0);
 		expect(await readFile(join(root, MANIFEST), "utf8")).toBe(before);
 
-		const task = JSON.parse(await readFile(join(PACKAGE_DIR, "examples/factory/task.json"), "utf8"));
-		const evidence = JSON.parse(await readFile(join(PACKAGE_DIR, "examples/factory/evidence.json"), "utf8"));
+		const task = JSON.parse(
+			await readFile(join(PACKAGE_DIR, "examples/factory/task.json"), "utf8"),
+		);
+		const evidence = JSON.parse(
+			await readFile(join(PACKAGE_DIR, "examples/factory/evidence.json"), "utf8"),
+		);
 		const taskPath = join(root, "task.json");
 		const evidencePath = join(root, "evidence.json");
 		evidence.configSha256 = digest(json(config));
@@ -57,7 +76,17 @@ test("external repository CLI adoption and evidence matrix", async () => {
 		evidence.review.status = "approved";
 		evidence.review.human = true;
 		await writeFile(taskPath, json(task));
-		const args = ["check", "--config", configPath, "--task", taskPath, "--evidence", evidencePath, "--sha", task.headSha];
+		const args = [
+			"check",
+			"--config",
+			configPath,
+			"--task",
+			taskPath,
+			"--evidence",
+			evidencePath,
+			"--sha",
+			task.headSha,
+		];
 		for (const mode of ["report-only", "enforce"]) {
 			config.mode = mode;
 			await writeFile(configPath, json(config));
@@ -100,7 +129,10 @@ test("external repository CLI adoption and evidence matrix", async () => {
 		const stage = join(root, ".slopgate/stage-fixture");
 		await mkdir(stage);
 		const content = "fixture recovery\n";
-		const manifest = { version: 1, files: [{ path: ".slopgate/guidance.md", sha256: digest(content) }] };
+		const manifest = {
+			version: 1,
+			files: [{ path: ".slopgate/guidance.md", sha256: digest(content) }],
+		};
 		await writeFile(join(stage, "0"), content);
 		await writeFile(join(stage, "manifest"), json(manifest));
 		await link(join(stage, "0"), guidance);

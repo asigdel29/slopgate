@@ -42,7 +42,9 @@ test("in-process CLI installs, reports drift, preserves edits and rolls back onl
 		const original = await readFile(guidance, "utf8");
 		await writeFile(guidance, "local edit\n");
 		expect(await runFactory(["doctor", "--root", root])).toBe(1);
-		await expect(runFactory(["rollback", "--root", root, "--approve"])).rejects.toThrow("rollback conflict");
+		await expect(runFactory(["rollback", "--root", root, "--approve"])).rejects.toThrow(
+			"rollback conflict",
+		);
 		expect(await readFile(guidance, "utf8")).toBe("local edit\n");
 		expect(await exists(join(root, MANIFEST))).toBe(true);
 		await writeFile(guidance, original);
@@ -59,9 +61,15 @@ test("CLI rejects unknown commands, wrong-command flags and missing approval or 
 	await expect(runFactory([])).rejects.toThrow("unknown factory command");
 	await expect(runFactory(["unknown"])).rejects.toThrow("unknown factory command");
 	await fixture(async (root) => {
-		await expect(runFactory(["doctor", "--root", root, "--approve"])).rejects.toThrow("--approve is not valid");
-		await expect(runFactory(["rollback", "--root", root])).rejects.toThrow("rollback requires --approve");
-		await expect(runFactory(["check", "--root", root, "--config", join(root, "factory.adoption.json")])).rejects.toThrow("check requires --task");
+		await expect(runFactory(["doctor", "--root", root, "--approve"])).rejects.toThrow(
+			"--approve is not valid",
+		);
+		await expect(runFactory(["rollback", "--root", root])).rejects.toThrow(
+			"rollback requires --approve",
+		);
+		await expect(
+			runFactory(["check", "--root", root, "--config", join(root, "factory.adoption.json")]),
+		).rejects.toThrow("check requires --task");
 		expect(await exists(join(root, MANIFEST))).toBe(false);
 	});
 });
@@ -86,8 +94,12 @@ test("adoption rejects duplicate ids, escaping components and a config without a
 
 test("ownership and path guards reject malformed manifests before any installation", async () => {
 	expect(() => owned(null)).toThrow("invalid ownership manifest");
-	expect(() => owned({ version: 1, files: [{ path: "unowned", sha256: "a".repeat(64) }] })).toThrow("invalid ownership entry");
-	expect(() => owned({ version: 1, files: [{ path: ".slopgate/guidance.md", sha256: "invalid" }] })).toThrow("invalid ownership entry");
+	expect(() => owned({ version: 1, files: [{ path: "unowned", sha256: "a".repeat(64) }] })).toThrow(
+		"invalid ownership entry",
+	);
+	expect(() =>
+		owned({ version: 1, files: [{ path: ".slopgate/guidance.md", sha256: "invalid" }] }),
+	).toThrow("invalid ownership entry");
 	await fixture(async (root) => {
 		await expect(safePath(root, "../outside")).rejects.toThrow("unsafe relative path");
 		await expect(safePath(root, "nested//file")).rejects.toThrow("unsafe relative path");
