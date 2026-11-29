@@ -1,0 +1,21 @@
+{
+  "factoryVersion": 1,
+  "defaultMode": "report-only",
+  "commands": ["plan", "init", "doctor", "check", "rollback"],
+  "schemas": ["adoption.v1", "task.v1", "evidence.v1"],
+  "adapters": ["claude", "codex", "copilot", "github", "linear"],
+  "installation": {
+    "createOnly": true,
+    "ownershipChecksums": true,
+    "staged": true,
+    "journalRecovery": true,
+    "upgrades": false
+  },
+  "automaticCommandExecution": false,
+  "sandboxProvisioning": false,
+  "trackerWrites": false,
+  "evidenceVerification": "schema and SHA-bound attestations; artifacts require independent verification",
+  "merge": false,
+  "deployment": false,
+  "metricGate": "legacy behavior preserved; --json bypasses gating, --base with --json-out does not"
+}

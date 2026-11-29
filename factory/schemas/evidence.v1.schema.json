@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Factory evidence attestations v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "taskId",
+    "owner",
+    "headSha",
+    "configSha256",
+    "checks",
+    "review",
+    "duplicatePrCheck",
+    "benchmark"
+  ],
+  "properties": {
+    "version": { "const": 1 },
+    "taskId": { "type": "string", "minLength": 1 },
+    "owner": { "type": "string", "minLength": 1 },
+    "headSha": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+    "configSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "status", "sha", "artifact"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "status": { "enum": ["pass", "fail", "skipped", "na"] },
+          "sha": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+          "artifact": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha", "status", "human", "artifact"],
+      "properties": {
+        "sha": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+        "status": { "enum": ["approved", "changes-requested"] },
+        "human": { "type": "boolean" },
+        "artifact": { "type": "string", "minLength": 1 }
+      }
+    },
+    "duplicatePrCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha", "status", "artifact"],
+      "properties": {
+        "sha": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+        "status": { "enum": ["clear", "reuse"] },
+        "artifact": { "type": "string", "minLength": 1 }
+      }
+    },
+    "benchmark": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "onboardingSeconds",
+        "ciSeconds",
+        "reviewRounds",
+        "escapedDefects",
+        "costPerAcceptedChange",
+        "currency"
+      ],
+      "properties": {
+        "onboardingSeconds": { "type": ["number", "null"], "minimum": 0 },
+        "ciSeconds": { "type": ["number", "null"], "minimum": 0 },
+        "reviewRounds": { "type": ["integer", "null"], "minimum": 0 },
+        "escapedDefects": { "type": ["integer", "null"], "minimum": 0 },
+        "costPerAcceptedChange": { "type": ["number", "null"], "minimum": 0 },
+        "currency": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

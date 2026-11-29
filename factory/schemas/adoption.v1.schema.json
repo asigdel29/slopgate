@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Factory adoption v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "sourcePin",
+    "mode",
+    "stack",
+    "components",
+    "checks",
+    "adapters",
+    "tracker",
+    "approvals",
+    "autoMerge"
+  ],
+  "properties": {
+    "version": { "const": 1 },
+    "sourcePin": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+    "mode": { "enum": ["report-only", "enforce"] },
+    "stack": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "components": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "path", "owner"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "path": { "type": "string", "minLength": 1 },
+          "owner": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "argv", "required"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "argv": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+          "required": { "type": "boolean" }
+        }
+      }
+    },
+    "adapters": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["claude", "codex", "copilot"] }
+    },
+    "tracker": { "enum": ["none", "github", "linear"] },
+    "approvals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["install", "externalWrites", "deployment", "humanDecision"],
+      "properties": {
+        "install": { "const": true },
+        "externalWrites": { "const": true },
+        "deployment": { "const": true },
+        "humanDecision": { "const": true }
+      }
+    },
+    "autoMerge": { "const": false }
+  }
+}

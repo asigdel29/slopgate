@@ -20,6 +20,7 @@
     "structural",
     "rules",
     "examples",
+    "factory",
     ".claude/skills",
     ".github/instructions"
   ],

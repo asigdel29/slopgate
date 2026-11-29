@@ -1,0 +1,13 @@
+{
+  "fixture": true,
+  "description": "Invented sandbox template; not executable isolation",
+  "branch": "fixture/task",
+  "network": "deny",
+  "secrets": "none",
+  "cpuLimit": 2,
+  "memoryMiB": 2048,
+  "wallSeconds": 300,
+  "externalWrites": "approval-required",
+  "deployment": "approval-required",
+  "cleanup": "verify artifacts, then remove fixture resources with approval"
+}

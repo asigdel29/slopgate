@@ -1,0 +1,153 @@
+# Run real Bun factory tests against the exact proposed head, without write credentials.
+name: Factory acceptance
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "bin/**"
+      - "factory/**"
+      - "examples/factory/**"
+      - "test/**"
+      - "package.json"
+      - "bun.lock"
+      - ".bun-version"
+      - ".github/workflows/factory-acceptance.yml"
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - name: Record exact code and tool versions
+        run: |
+          git rev-parse HEAD
+          bun --version
+          node --version
+          npm --version
+          git --version
+      - run: bun install --frozen-lockfile
+      - name: Factory unit, recovery, CLI and packed-package tests
+        run: bun test test/factory.test.ts test/factory-recovery.test.ts test/factory-cli.test.ts test/factory-guards.test.ts
+      - name: Typecheck
+        if: ${{ !cancelled() }}
+        run: bun run typecheck
+      # Observational only. Existing CI remains the gate authority.
+      - name: Exact-head formatter, knip and coverage diagnostics
+        id: diagnostics
+        if: ${{ !cancelled() }}
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 - <<'PY'
+          import base64, gzip, hashlib, json, os, pathlib, subprocess, tempfile
+          repo = pathlib.Path.cwd()
+          head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          if head != os.environ["EXPECTED_HEAD"]:
+              raise RuntimeError("diagnostics checkout is not the requested PR head")
+          subprocess.run(["git", "diff", "--exit-code", "HEAD", "--"], check=True)
+          def run(args, cwd=repo):
+              result = subprocess.run(args, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
+              return {"argv": args, "exitCode": result.returncode, "outputBase64": base64.b64encode(result.stdout).decode()}
+          payloads = {"knip": run(["bun", "run", "knip"])}
+          payloads["coverage"] = run(["bun", "run", "coverage"])
+          lcov = repo / "coverage/lcov.info"
+          payloads["coverage"]["lcovBase64"] = base64.b64encode(lcov.read_bytes()).decode() if lcov.is_file() else None
+          tracked = subprocess.check_output(["git", "ls-files", "-z"]).decode().split(chr(0))
+          with tempfile.TemporaryDirectory(prefix="slopgate-diagnostics-") as directory:
+              sandbox = pathlib.Path(directory)
+              archive = sandbox / "source.tar"
+              with archive.open("wb") as stream:
+                  subprocess.run(["git", "archive", "HEAD"], stdout=stream, check=True)
+              source = sandbox / "source"
+              source.mkdir()
+              subprocess.run(["tar", "-xf", str(archive), "-C", str(source)], check=True)
+              (source / "node_modules").symlink_to(repo / "node_modules", target_is_directory=True)
+              formatted = run(["bun", "run", "fmt"], source)
+              changes = []
+              for name in tracked:
+                  if not name or (repo / name).is_symlink() or not (repo / name).is_file():
+                      continue
+                  before = (repo / name).read_bytes()
+                  after = (source / name).read_bytes()
+                  if before != after:
+                      blob = hashlib.sha1(b"blob " + str(len(before)).encode() + bytes([0]) + before).hexdigest()
+                      changes.append({"path": name, "baseBlob": blob, "contentBase64": base64.b64encode(after).decode()})
+              formatted["files"] = changes
+              payloads["format"] = formatted
+          # Lossless, digest-bound public source diagnostics, readable through the annotations API.
+          annotations = []
+          for label, data in payloads.items():
+              raw = json.dumps({"headSha": head, **data}, separators=(",", ":")).encode()
+              digest = hashlib.sha256(raw).hexdigest()
+              encoded = base64.b64encode(gzip.compress(raw, mtime=0)).decode()
+              chunks = [encoded[index:index + 3800] for index in range(0, len(encoded), 3800)]
+              for index, chunk in enumerate(chunks, 1):
+                  annotations.append(f"::notice title={label} {index}/{len(chunks)}::head={head} sha256={digest} gzip-base64={chunk}")
+          if len(annotations) > 45:
+              raise RuntimeError("diagnostics exceed annotation budget; no partial payload emitted")
+          # GitHub retains at most ten notices per step. Emit bounded batches below.
+          (pathlib.Path(os.environ["RUNNER_TEMP"]) / "slopgate-diagnostics.json").write_text(json.dumps(annotations))
+          PY
+      - name: Diagnostic annotations 1/5
+        if: ${{ !cancelled() && steps.diagnostics.outcome == 'success' }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          annotations = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "slopgate-diagnostics.json").read_text())
+          if len(annotations) > 45:
+              raise RuntimeError("diagnostics exceed annotation budget")
+          for annotation in annotations[0:9]:
+              print(annotation)
+          PY
+      - name: Diagnostic annotations 2/5
+        if: ${{ !cancelled() && steps.diagnostics.outcome == 'success' }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          annotations = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "slopgate-diagnostics.json").read_text())
+          if len(annotations) > 45:
+              raise RuntimeError("diagnostics exceed annotation budget")
+          for annotation in annotations[9:18]:
+              print(annotation)
+          PY
+      - name: Diagnostic annotations 3/5
+        if: ${{ !cancelled() && steps.diagnostics.outcome == 'success' }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          annotations = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "slopgate-diagnostics.json").read_text())
+          if len(annotations) > 45:
+              raise RuntimeError("diagnostics exceed annotation budget")
+          for annotation in annotations[18:27]:
+              print(annotation)
+          PY
+      - name: Diagnostic annotations 4/5
+        if: ${{ !cancelled() && steps.diagnostics.outcome == 'success' }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          annotations = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "slopgate-diagnostics.json").read_text())
+          if len(annotations) > 45:
+              raise RuntimeError("diagnostics exceed annotation budget")
+          for annotation in annotations[27:36]:
+              print(annotation)
+          PY
+      - name: Diagnostic annotations 5/5
+        if: ${{ !cancelled() && steps.diagnostics.outcome == 'success' }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          annotations = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "slopgate-diagnostics.json").read_text())
+          if len(annotations) > 45:
+              raise RuntimeError("diagnostics exceed annotation budget")
+          for annotation in annotations[36:45]:
+              print(annotation)
+          PY
