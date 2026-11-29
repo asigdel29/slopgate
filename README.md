@@ -1,314 +1,183 @@
 # slopgate
 
-A CI gate for the two code-degradation metrics from
-**[SlopCodeBench: Benchmarking How Coding Agents Degrade Over Long-Horizon Iterative Tasks][paper]**
-(Orlanski et al., arXiv:2603.24755).
+[![CI](https://github.com/asigdel29/slopgate/actions/workflows/ci.yml/badge.svg)](https://github.com/asigdel29/slopgate/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-The paper measured what happens when coding agents repeatedly extend their own
-work. The headline result is not that agents write bad code — it is that they
-**pass their tests while the code decays underneath them**:
+Slopgate measures code degradation and gates changes in CI. It also provides a reviewed, create-only bootstrap for a team's agent workflow.
 
-|                                       |                                             |
-| ------------------------------------- | ------------------------------------------- |
-| Structural erosion rose in            | **77%** of trajectories                     |
-| Verbosity rose in                     | **75.5%** of trajectories                   |
-| Agent code vs. a 473-repo human panel | **2.0×** more eroded, **2.3×** more verbose |
-| Degradation speed vs. human commits   | **5×** (erosion), **~7×** (verbosity)       |
+## Contents
 
-Lint, typecheck, dead-code and coverage gates are all blind to this. `slopgate`
-computes the paper's two metrics over a repository and fails the build when a
-change degrades it faster than a human commit typically would.
+- [Overview](#overview)
+- [Features](#features)
+- [Architecture](#architecture)
+- [Requirements](#requirements)
+- [Quick start](#quick-start)
+- [Usage](#usage)
+- [Configuration](#configuration)
+- [Tests](#tests)
+- [Project structure](#project-structure)
+- [Safety](#safety)
+- [Documentation](#documentation)
+- [Contributions](#contributions)
+- [Security](#security)
+- [License](#license)
+- [Acknowledgements](#acknowledgements)
 
-Supports **TypeScript** (incl. `.tsx`, `.mts` and `.cts`), **Swift** and **Kotlin**.
+## Overview
 
-[paper]: https://arxiv.org/abs/2603.24755
+Slopgate implements structural erosion and deduplicated verbosity from [SlopCodeBench](https://arxiv.org/abs/2603.24755) for TypeScript, Swift, and Kotlin. These measurements complement tests, lint, type checks, and review. They do not prove correctness.
 
-## The metrics
+The factory commands plan and install generic guidance, then validate task and evidence documents. They do not run agents, execute configured checks, provision sandboxes, or write to issue trackers. This is a bootstrap and validation layer, not a deployed software factory.
 
-**Structural erosion** — the share of the codebase's complexity "mass" sitting
-in functions already too complex to work on safely.
+## Features
 
+- Measure complexity mass in callables over cyclomatic complexity 10.
+- Count the union of rule-flagged and duplicated source lines.
+- Gate metric changes against a Git revision.
+- Stop new or growing hot callables with an optional ratchet.
+- Copy agent rules, skills, metric configuration, and a CI example with legacy `init`.
+- Plan, install, inspect, and roll back factory guidance with explicit approval and ownership checksums.
+- Validate task dependencies, tagged ownership, and evidence tied to an exact commit and adoption configuration.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  CLI[CLI dispatcher] --> Gate[Metric gate]
+  Gate --> Scan[ast-grep and jscpd]
+  Scan --> Verdict[Metrics and delta verdict]
+  CLI --> Init[Legacy kit installer]
+  CLI --> Factory[Factory commands]
+  Factory --> Local[Plan, owned files, doctor, rollback]
+  Factory --> Evidence[Task and evidence validation]
+  Evidence --> Human[Human review and decision]
 ```
-mass(f)  = CC(f) × √SLOC(f)                        (Eq. 2)
-Erosion  = Σ mass(f) where CC(f) > 10 / Σ mass(f)  (Eq. 3)
-```
 
-The square root compresses size so branching dominates rather than raw length.
-The `CC > 10` cutoff is Radon's high-complexity bound and is not configurable —
-it is what keeps results comparable to the paper's.
+`bin/slopgate.ts` selects the metric gate, legacy `init`, or factory commands. The metric engine and factory evidence validator are separate paths. Factory evidence does not run the metric gate.
 
-Erosion rises when branches are patched into functions that are _already_ big,
-and falls when that logic is extracted. It is a ratio, so a codebase can grow
-without eroding.
+## Requirements
 
-**Verbosity** — the share of source lines that are redundant.
+- [Bun](https://bun.sh) to run the TypeScript CLI. Use the version in [.bun-version](.bun-version) for development.
+- Git history for the base and head when gating changes. Fetch full history in CI.
+- The pinned ast-grep and jscpd dependencies in [package.json](package.json). Slopgate uses ast-grep's platform binary without its postinstall script.
+- For factory installation, an existing target directory on a filesystem with hard-link support. Stop other writers during installation and rollback.
 
-```
-Verbosity = |{rule-flagged lines} ∪ {duplicated lines}| / LOC   (Eq. 4)
-```
+## Quick start
 
-The union is deduplicated, so a line both flagged and duplicated counts once and
-the result stays in `[0, 1]`. `LOC` counts source lines only — blanks and
-comment-only lines are excluded, so neither adding nor stripping comments moves
-the number.
+Run these commands in the repository that you want to measure, not in Slopgate's own package directory. Review copied files before enabling CI.
 
-## Install
+1. Install from GitHub. Pin an approved commit for repeatable adoption.
 
-slopgate is not on npm. Add it from GitHub:
+   ```sh
+   bun add -d github:asigdel29/slopgate
+   ```
+
+2. Copy the metric configuration, workflow, agent rules, and skills. Existing paths are skipped.
+
+   ```sh
+   bunx slopgate init
+   ```
+
+3. Set the language include and exclude globs in `slop.config.json`. Add the rule-loading instruction printed by `init` to your team's `AGENTS.md`.
+4. Measure the repository without enforcing a verdict.
+
+   ```sh
+   bunx slopgate --report
+   ```
+
+5. Fetch the base history, then gate the change.
+
+   ```sh
+   git fetch origin main
+   bunx slopgate --base origin/main --json-out slop-metrics.json
+   ```
+
+For factory adoption, use the [factory runbook](docs/runbook.md). Factory `init` is a different installer and does not install the legacy CI kit.
+
+## Usage
+
+- `bunx slopgate --report`: print metrics without enforcing the verdict.
+- `bunx slopgate --json`: print JSON without enforcing the verdict.
+- `bunx slopgate --base origin/main`: gate against the base revision.
+- `bunx slopgate --base origin/main --json-out slop-metrics.json`: gate and save the same scan's metrics.
+- `bunx slopgate init --help`: inspect legacy kit options. Legacy `--force` overwrites existing paths.
+- `bunx slopgate factory --help`: inspect `plan`, `init`, `doctor`, `check`, and `rollback`. Factory installation has no force mode.
+
+`--json` and `--report` bypass the metric verdict even with `--base`. Do not use either as a required CI gate. Factory `check` in report-only mode also exits 0 for a valid NO-GO result.
+
+## Configuration
+
+- [examples/slop.config.json](examples/slop.config.json): language globs, delta limits, optional absolute limits, hot-callable ratchet, and rule-pack calibration. Copy to `slop.config.json`.
+- [examples/slopgate.yml](examples/slopgate.yml): CI example. Keep `fetch-depth: 0` and gate against the PR base SHA with `--json-out`.
+- [examples/factory/adoption.json](examples/factory/adoption.json): invented factory fixture. Replace its source pin, components, owners, and command arguments before adoption.
+- [factory/schemas](factory/schemas): versioned adoption, task, and evidence contracts.
+
+The default metric delta limits are erosion `0.0053` and verbosity `0.0022`. Absolute thresholds are optional. Do not raise a limit to make a failed build pass. See the [metric design](docs/design/metrics.md) for calibration and parser limits.
+
+## Tests
+
+In a Slopgate checkout:
 
 ```sh
-bun add -d github:asigdel29/slopgate
+bun install --frozen-lockfile
+bun run check
+bun test test/factory.test.ts test/factory-recovery.test.ts test/factory-cli.test.ts test/factory-guards.test.ts
 ```
 
-slopgate runs the ast-grep binary from its platform package, such as
-`@ast-grep/cli-linux-x64-gnu`. Bun blocks the ast-grep postinstall by default,
-but slopgate does not need it, so you do not have to trust the package.
+`check` runs formatting checks, lint, typecheck, Knip, the metric gate, and coverage. `bun test` runs the full test suite separately. The factory CLI suite uses a temporary external Git repository. The factory suites also test the packed package.
 
-It needs [Bun](https://bun.sh). The two analysers that it calls
-([ast-grep](https://ast-grep.github.io) for parsing,
-[jscpd](https://jscpd.dev) for clone detection) are pinned dependencies.
+Commands are verification instructions, not a claim that this documentation revision passed them. The factory acceptance workflow is path-filtered and does not run for a documentation-only change.
 
-## Set up a repository
-
-```sh
-bunx slopgate init            # add --force to overwrite files that exist
-```
-
-`init` copies these files into the repository. It does not overwrite a file that exists.
-
-| File                                     | What it is                                                                                      |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `slop.config.json`                       | The files to measure and the limits                                                             |
-| `.github/workflows/slopgate.yml`         | A CI job that gates each pull request                                                           |
-| `.github/instructions/*.instructions.md` | Rules for agents and reviewers: comments, tests, TypeScript, the slop gate, the review workflow |
-| `.claude/rules/*.md`                     | Links to the rules, where Claude Code reads them                                                |
-| `.claude/skills/*`                       | The skills: `fixit`, `writing-style`, `release-test`, `preview-test`                            |
-
-To get only the skills, install the plugin in Claude Code:
+## Project structure
 
 ```text
-/plugin marketplace add asigdel29/slopgate
-/plugin install slopgate@slopgate
+slopgate/
+  bin/          CLI dispatcher
+  src/          Metric engine, legacy installer, and factory commands
+  structural/   Callable and decision-point queries
+  rules/        Verbosity rules and port ledger
+  factory/      Bootstrap entrypoint, guidance, adapters, and schemas
+  examples/     Metric config, CI workflow, and factory fixtures
+  test/         Unit, CLI, recovery, package, and policy tests
+  scripts/      Development checks, coverage gate, and vendoring
+  vendor/       Vendored metric-gate wrapper
+  docs/         Runbook and mechanism-specific design docs
 ```
 
-## Use
+## Safety
 
-`slop.config.json` at the root of the repository tells slopgate what to measure:
+- Review a factory plan before approving local installation. Approval does not permit external writes.
+- Preserve conflicting or edited files. Factory installation never overwrites them.
+- Independently verify source pins, test results, artifacts, and the current PR head. Evidence validation checks attestations, not their truth.
+- Keep human review and the final decision tied to the tested SHA. A GO never permits merging or deployment.
+- Keep credentials, customer data, private memory, and private company guidance out of this public repository.
 
-```json
-{
-  "languages": {
-    "typescript": {
-      "include": ["src/**/*.ts", "src/**/*.tsx"],
-      "exclude": ["**/node_modules/**", "**/*.test.ts"]
-    }
-  },
-  "maxDelta": { "erosion": 0.0053, "verbosity": 0.0022 },
-  "hotCallables": true,
-  "thresholds": { "erosion": null, "verbosity": null },
-  "calibratedAtRulePackVersion": 1
-}
-```
+See the [factory design and limits](docs/design/factory.md).
 
-Each key is required except `hotCallables`. A key with a wrong type stops the run with an error, so a typo cannot turn the gate off. `examples/slop.config.json` explains each key.
+## Documentation
 
-```sh
-slopgate --report                  # measure and print; always exits 0
-slopgate --base origin/main        # the gate: measure the base too, and fail on the change
-slopgate --json                    # machine-readable; always exits 0
-```
+- [Factory bootstrap](factory/BOOTSTRAP.md): the entrypoint for agents adopting a pinned checkout.
+- [Runbook](docs/runbook.md): adoption, evidence checks, rollback, and troubleshooting.
+- [Metric design](docs/design/metrics.md): formulas, flags, thresholds, parser behavior, and rule-pack limits.
+- [Factory design](docs/design/factory.md): installed paths, ownership, recovery, evidence, and remaining phases.
+- [Operating contract](factory/guidance.md): task ownership, permissions, review, and measurement rules.
+- [Rule port ledger](rules/PORTING.md): shipped verbosity rules and pending language ports.
+- [Contributor instructions](AGENTS.md): repository map and development rules.
 
-| Flag                | Effect                                                                         |
-| ------------------- | ------------------------------------------------------------------------------ |
-| `--root <dir>`      | The repository to measure. The default is the current directory.               |
-| `--config <path>`   | The config file. The default is `<root>/slop.config.json`.                     |
-| `--base <ref>`      | Also measure this revision, and gate on the difference. This is the main gate. |
-| `--report`          | Print the report and exit 0.                                                   |
-| `--json`            | Print the JSON and exit 0.                                                     |
-| `--json-out <path>` | Also write the JSON to `<path>`, and still gate.                               |
+Each design document owns one mechanism. The runbook owns procedures. If the code and a document disagree, correct the document to describe the current code.
 
-When `maxDelta` or `hotCallables` is set, the gate needs `--base`. Without it, the run fails, because the change was not measured.
+## Contributions
 
-| Exit code | Meaning                                                                         |
-| --------- | ------------------------------------------------------------------------------- |
-| 0         | The gate passed, or `--report`, `--json` or `--help` was given.                 |
-| 1         | The gate failed. Each failure is a GitHub Actions `::error::` annotation.       |
-| 2         | The run itself failed: a bad flag, a bad config or an analyser error. One line. |
+Inspect open issues and PRs before implementation. Reuse overlapping work. Read [AGENTS.md](AGENTS.md) and matching rules in [.github/instructions](.github/instructions) before editing. Run `bun run check`, review the diff, simplify it, and open a draft PR against `main`. Keep changes scoped; do not rebase or force-push a published branch.
 
-A config key that slopgate does not know is an error, so a typo cannot turn a rule off. `$comment` and `$schema` are allowed.
+## Security
 
-When the clone has no merge base of `HEAD` and `--base` (a shallow clone), slopgate uses the `--base` commit itself and prints a warning. That is correct for the merge commit of a pull request. For a branch tip, fetch the full history.
+Do not put credentials or customer data in issues, evidence files, or logs. Report vulnerabilities through an available private GitHub reporting channel, not a public issue. Do not assume artifact links or configured commands are trusted.
 
-This is the output of slopgate on its own source:
+## License
 
-```
-Code degradation metrics — SlopCodeBench (arXiv:2603.24755)
+MIT. See [LICENSE](LICENSE). Keep the licenses of copied third-party skills.
 
-  Structural erosion  0.6305   (7/54 callables over CC 10, 1024/1624 complexity mass)
-  Verbosity           0.0031   (4/1289 source lines; 4 rule-flagged, 0 cloned, deduplicated)
+## Acknowledgements
 
-  Measured over 14 files, rule pack v1.
-  ...
-  Highest complexity mass:
-    src/callables.ts:125  CC 33, 89 SLOC, mass 311
-```
-
-The report ends with the callables that hold the most complexity mass. Look there first when erosion fails.
-
-### In CI
-
-`examples/slopgate.yml` is a complete job. `init` copies it. The two important parts are:
-
-- `fetch-depth: 0` on the checkout. The merge base must be in the clone.
-- `--base` set to the base SHA of the pull request, with `--json-out` to keep the numbers from the same scan.
-
-```sh
-slopgate --base "$BASE_SHA" --json-out slop-metrics.json
-```
-
-The JSON has the head metrics at the top level, the base metrics under `base` (or `null` without `--base`), and the hot callables under `hot` (or `null` when `hotCallables` is off). `detail` has the counts behind each ratio.
-
-### The hot-callable ratchet
-
-Erosion is a ratio over the whole repository, so a change can add branches to a
-function already far over CC 10 and still move the ratio by less than
-`maxDelta`: one function is a small share of a large denominator. A string of
-changes like that consumes an absolute backstop without any single one failing.
-
-Set `"hotCallables": true` and run with `--base`, and every callable over CC 10
-on the head is compared with the same callable on the base. It fails the run
-when it is new, or when its complexity went up. A callable that stayed level or
-shrank passes, however large it is, so existing debt does not block unrelated
-work; it only stops growing.
-
-Callables are matched by file and the name the parser gives them. Same-named
-callables in one file (overloads, or several objects' `execute` methods) are
-compared by rank, most complex against most complex, so adding a simple sibling
-never shifts the comparison. A function
-moved between files keeps its history when its name is unique; a renamed one
-reads as new. To exempt one
-deliberately, put a comment containing `slopgate-allow: <reason>` on the line
-directly above it, where review will see it. The JSON output lists offenders
-under `hot`.
-
-## Choosing the limits
-
-`maxDelta` is the main gate. It is the largest increase that one change may cause in each metric. The defaults are the paper's median per-commit velocity for _human_ commits:
-
-```
-erosion   maxDelta = 0.0053
-verbosity maxDelta = 0.0022
-```
-
-The gate then makes one claim that the paper supports:
-
-> this change degrades the codebase no faster than a typical human commit in
-> the 473-repo panel does.
-
-For scale, the paper's agent checkpoints move erosion **+0.0264** and verbosity **+0.0144** for each step. A change that fails this gate degrades the codebase at agent speed. An improvement always passes.
-
-`thresholds` are an optional absolute backstop, normally `null`. An absolute ceiling on a ratio for the whole repository is a budget for all time, not a limit for each change: the first changes use it up, and each later change then fails. If you set one, set it far above the value today, and only lower it. Never raise a limit to make a failed build pass.
-
-### Don't gate on the paper's absolute numbers
-
-The report prints the panel means (erosion 0.34, verbosity 0.19) for scale, but
-they are deliberately **not** thresholds: they were measured on **473 Python
-repositories**. Gating a TypeScript, Swift or Kotlin codebase on a Python distribution
-would be a category error. The ratchet is self-referential by design.
-
-## How complexity is counted
-
-Cyclomatic complexity comes from ast-grep decision points — `if` / `else if`,
-loops, `case`, `catch`, ternary, `&&`, `||`, `??`, plus Swift's `guard` and
-`for … where` and Kotlin's `when` arms and `?:` — attributed to the **innermost enclosing named callable**.
-
-Two deliberate choices, both directly tested:
-
-- **Inline closures are not callables.** `xs.map(x => …)` has its branches
-  folded into the function that owns it. Counting every callback separately
-  would flood the denominator with near-zero-complexity entries and drive
-  erosion toward zero in callback-heavy code — SwiftUI especially. Radon treats
-  Python lambdas the same way.
-- **Named nested functions are** callables, and their branches are removed from
-  the parent — also Radon's behaviour.
-
-Swift computed properties, including SwiftUI `var body`, **are** measured. That
-is where SwiftUI complexity accumulates, so excluding them would blind the
-metric to the most likely place for erosion.
-
-`default:` / `else` are not decision points; they add no independent path.
-Optional chaining (`?.`) is not counted either.
-
-Kotlin callables are functions with a body, secondary constructors, `init`
-blocks, and getters and setters with a body. Lambdas, including Compose content
-and trailing lambdas, are not callables and fold into the function that owns
-them. `when` counts one decision point per arm that has a condition, so
-`1, 2 ->` counts once and `else ->` not at all. Safe calls and `try` are not
-counted. The `redundant-bool-comparison` rule is not ported to Kotlin: `x == true`
-is the idiomatic test for a `Boolean?`, and the scan has no type information.
-
-### Swift multi-clause conditions
-
-`if let x = a, let y = b` and `if a != nil && b != nil` express the same two
-short-circuit tests, so they score the same complexity: the comma **is** an AND.
-A statement with n optional bindings contributes n-1 decision points on top of
-the `if`/`guard` itself, attributed to the innermost enclosing statement so a
-nested `if let` does not inflate the one around it.
-
-Remaining gap: a _mixed_ clause list such as `if let x = a, z > 0` — a binding
-followed by a plain expression — still counts as one. Matching the expression
-clauses needs ast-grep's `condition` field, which this version reports
-inconsistently (it does not compose with `any:`, and miscounts on its own). The
-arithmetic is written so this degrades to the old behaviour rather than
-misfiring, and pure-binding lists, which are the common form, are exact.
-
-## Environment overrides
-
-| variable         | effect                                                                            |
-| ---------------- | --------------------------------------------------------------------------------- |
-| `SLOP_RULES_DIR` | use a different rule pack (must contain `VERSION` and one directory per language) |
-| `SLOP_AST_GREP`  | path to a specific ast-grep binary                                                |
-| `SLOP_JSCPD`     | path to a specific jscpd binary                                                   |
-
-Pin the analyser paths in CI if you need the metric to be reproducible across
-runners — a different analyser version can move the number.
-
-## Vendoring
-
-For CI without a network dependency:
-
-```sh
-scripts/vendor.sh /path/to/repo
-```
-
-This copies the engine into `<repo>/scripts/slop/`, installs a `slop-gate.sh`
-wrapper, and records the upstream revision in `VENDOR.md`. Your
-`scripts/slop.config.json` is seeded once and never clobbered on re-vendor.
-Exclude the vendored directory from your formatter and linter so re-vendoring
-doesn't produce spurious diffs.
-
-## Status
-
-The verbosity metric has two halves. Clone detection is complete. The rule-flagged half is in progress: the paper's slop rules ([`configs/slop_rules.yaml`][upstream-rules]) are all `language: python`, so each rule must be written again for each language. `rules/VERSION` is `1`, and the pack has 13 rules: 7 for TypeScript and 6 for Swift. [`rules/PORTING.md`](rules/PORTING.md) is the ledger of each rule.
-
-A new rule can only push verbosity up. A delta is not affected, because the base and the head use the same pack in the same run. An absolute threshold is affected, so when a threshold is set, the run fails if `calibratedAtRulePackVersion` is not equal to `rules/VERSION`.
-
-Erosion is complete and does not depend on the language: CC and SLOC carry over directly.
-
-## Relation to the original
-
-The paper's reference implementation is
-[SprocketLab/slop-code-bench][upstream], which is Python-only and built to
-evaluate benchmark trajectories. This is an independent reimplementation of just
-the two metrics, for TypeScript, Swift and Kotlin, packaged as a CI gate. Erosion is
-cross-checked against upstream's [`mass.py`][mass]; verbosity follows the
-paper's deduplicated-union definition rather than upstream's `composites.py`
-fallback, which sums the two ratios and can exceed 1.
-
-[upstream]: https://github.com/SprocketLab/slop-code-bench
-[upstream-rules]: https://github.com/SprocketLab/slop-code-bench/blob/main/configs/slop_rules.yaml
-[mass]: https://github.com/SprocketLab/slop-code-bench/blob/main/src/slop_code/metrics/checkpoint/mass.py
-
-## Licence
-
-MIT. Not affiliated with the paper's authors.
+[SlopCodeBench](https://arxiv.org/abs/2603.24755) by Orlanski et al. supplies the metric definitions. [SprocketLab/slop-code-bench](https://github.com/SprocketLab/slop-code-bench) is the Python reference implementation. Slopgate is an independent implementation and is not affiliated with the paper's authors.
