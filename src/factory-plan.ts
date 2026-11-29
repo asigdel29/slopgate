@@ -40,8 +40,7 @@ const ALLOWED = new Set([
 	".slopgate/adoption.json",
 	".slopgate/issue-tracker.md",
 ]);
-export const digest = (text: string): string =>
-	createHash("sha256").update(text).digest("hex");
+export const digest = (text: string): string => createHash("sha256").update(text).digest("hex");
 export const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 
 export async function exists(path: string): Promise<boolean> {
@@ -60,7 +59,8 @@ export async function safePath(root: string, path: string): Promise<string> {
 		path.startsWith("/") ||
 		path.includes("\\") ||
 		path.split("/").some((part) => part === ".." || !part)
-	) throw new Error("unsafe relative path");
+	)
+		throw new Error("unsafe relative path");
 	const destination = resolve(root, path);
 	if (relative(root, destination).startsWith("..")) throw new Error("path escapes target");
 	let parent = dirname(destination);
@@ -119,7 +119,8 @@ export async function adoption(path: string): Promise<Adoption> {
 			component.path.startsWith("/") ||
 			component.path.includes("\\") ||
 			component.path.split("/").includes("..")
-		) throw new Error("component path must stay in repository");
+		)
+			throw new Error("component path must stay in repository");
 	}
 	if (!config.checks.some((check) => check.required)) {
 		throw new Error("at least one required check is needed");
@@ -154,9 +155,14 @@ async function discover(root: string): Promise<Record<string, unknown>> {
 		observations.scripts = isRecord(pkg) && isRecord(pkg.scripts) ? pkg.scripts : {};
 	}
 	for (const marker of [
-		"bun.lock", "package-lock.json", "pnpm-lock.yaml",
-		"Cargo.toml", "Package.swift", "build.gradle.kts",
-	]) observations[marker] = await exists(join(root, marker));
+		"bun.lock",
+		"package-lock.json",
+		"pnpm-lock.yaml",
+		"Cargo.toml",
+		"Package.swift",
+		"build.gradle.kts",
+	])
+		observations[marker] = await exists(join(root, marker));
 	return observations;
 }
 
@@ -166,9 +172,12 @@ async function plannedFiles(root: string, config: Adoption, manifest: Manifest) 
 		const before = await fingerprint(root, file.path);
 		const sha256 = digest(file.content);
 		const entry = manifest.files.find((item) => item.path === file.path);
-		const state = before === null && !entry
-			? "create"
-			: before === sha256 && entry?.sha256 === sha256 ? "unchanged" : "conflict";
+		const state =
+			before === null && !entry
+				? "create"
+				: before === sha256 && entry?.sha256 === sha256
+					? "unchanged"
+					: "conflict";
 		files.push({ path: file.path, sha256, before, state });
 	}
 	for (const entry of manifest.files) {
@@ -181,17 +190,21 @@ async function plannedFiles(root: string, config: Adoption, manifest: Manifest) 
 
 export async function plan(target: string, config: Adoption) {
 	const root = await realpath(target);
-	if (!(await lstat(root)).isDirectory() || root === await realpath(PACKAGE_DIR)) {
+	if (!(await lstat(root)).isDirectory() || root === (await realpath(PACKAGE_DIR))) {
 		throw new Error("target must be another existing repository directory");
 	}
 	const manifestPath = await safePath(root, MANIFEST);
-	const manifest = await exists(manifestPath)
+	const manifest = (await exists(manifestPath))
 		? owned(await readJson(manifestPath))
 		: { version: 1 as const, files: [] };
 	return {
-		version: 1, root, configSha256: digest(json(config)),
-		sourcePin: config.sourcePin, mode: config.mode,
-		observations: await discover(root), commands: config.checks,
+		version: 1,
+		root,
+		configSha256: digest(json(config)),
+		sourcePin: config.sourcePin,
+		mode: config.mode,
+		observations: await discover(root),
+		commands: config.checks,
 		files: await plannedFiles(root, config, manifest),
 		interrupted: await exists(await safePath(root, JOURNAL)),
 		manifestSha256: await fingerprint(root, MANIFEST),

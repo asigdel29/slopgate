@@ -57,7 +57,10 @@ function validateScalar(value: unknown, schema: Schema, path: string): void {
 
 function validateArray(value: unknown[], schema: Schema, path: string): void {
 	if (value.length < (schema.minItems ?? 0)) fail(path, "too few items");
-	if (schema.uniqueItems && new Set(value.map((item) => JSON.stringify(item))).size !== value.length) {
+	if (
+		schema.uniqueItems &&
+		new Set(value.map((item) => JSON.stringify(item))).size !== value.length
+	) {
 		fail(path, "duplicate items");
 	}
 	const child = schema.items;
@@ -91,7 +94,10 @@ export async function readJson(path: string): Promise<unknown> {
 	return JSON.parse(await readFile(path, "utf8")) as unknown;
 }
 
-export async function document<T>(kind: "adoption" | "task" | "evidence", path: string): Promise<T> {
+export async function document<T>(
+	kind: "adoption" | "task" | "evidence",
+	path: string,
+): Promise<T> {
 	const value = await readJson(path);
 	const schema = await readJson(join(PACKAGE_DIR, "factory/schemas", `${kind}.v1.schema.json`));
 	validate(value, schema as Schema, kind);

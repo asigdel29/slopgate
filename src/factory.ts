@@ -34,9 +34,12 @@ function options(command: string, args: string[]) {
 		args,
 		options: {
 			root: { type: "string", default: "." },
-			config: { type: "string" }, plan: { type: "string" },
+			config: { type: "string" },
+			plan: { type: "string" },
 			approve: { type: "boolean", default: false },
-			task: { type: "string" }, evidence: { type: "string" }, sha: { type: "string" },
+			task: { type: "string" },
+			evidence: { type: "string" },
+			sha: { type: "string" },
 		},
 	});
 	for (const [key, value] of Object.entries(values)) {
@@ -55,7 +58,8 @@ async function runDoctor(root: string): Promise<number> {
 }
 
 async function runRollback(root: string, values: Options): Promise<number> {
-	if (!values.approve) throw new Error("rollback requires --approve and exclusive access to the target");
+	if (!values.approve)
+		throw new Error("rollback requires --approve and exclusive access to the target");
 	await rollback(root);
 	console.log(json({ rolledBack: true }));
 	return 0;
@@ -63,7 +67,10 @@ async function runRollback(root: string, values: Options): Promise<number> {
 
 async function runAdoption(command: string, root: string, values: Options): Promise<number> {
 	const config = await adoption(resolve(values.config ?? join(root, "factory.adoption.json")));
-	if (command === "plan") { console.log(json(await plan(root, config))); return 0; }
+	if (command === "plan") {
+		console.log(json(await plan(root, config)));
+		return 0;
+	}
 	if (!values.approve || !values.plan) {
 		throw new Error("init requires --approve and --plan; run and review plan first");
 	}
@@ -83,7 +90,10 @@ async function runCheck(root: string, values: Options): Promise<number> {
 }
 
 export async function runFactory(argv: string[]): Promise<number> {
-	if (argv.includes("--help") || argv.includes("-h")) { console.log(USAGE); return 0; }
+	if (argv.includes("--help") || argv.includes("-h")) {
+		console.log(USAGE);
+		return 0;
+	}
 	const [command, ...rest] = argv;
 	if (!command || !Object.hasOwn(ALLOWED, command)) {
 		throw new Error("unknown factory command; use factory --help");
