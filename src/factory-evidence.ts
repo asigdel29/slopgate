@@ -4,27 +4,55 @@ import { digest, json } from "./factory-plan.ts";
 import type { Adoption } from "./factory-plan.ts";
 
 type Task = {
-	version: 1; masterId: string; taskId: string; headSha: string;
+	version: 1;
+	masterId: string;
+	taskId: string;
+	headSha: string;
 	tasks: {
-		id: string; parentId: string; owner: string; taggedOwner: string;
-		dependsOn: string[]; status: "pending" | "claimed" | "complete";
+		id: string;
+		parentId: string;
+		owner: string;
+		taggedOwner: string;
+		dependsOn: string[];
+		status: "pending" | "claimed" | "complete";
 	}[];
 	claim: {
-		owner: string; branch: string;
+		owner: string;
+		branch: string;
 		sandbox: {
-			isolated: true; network: "deny" | "approved";
-			secrets: "none" | "approved"; resourceLimit: string;
+			isolated: true;
+			network: "deny" | "approved";
+			secrets: "none" | "approved";
+			resourceLimit: string;
 		};
 	};
 };
 type Evidence = {
-	version: 1; taskId: string; owner: string; headSha: string; configSha256: string;
-	checks: { id: string; status: "pass" | "fail" | "skipped" | "na"; sha: string; artifact: string }[];
-	review: { sha: string; status: "approved" | "changes-requested"; human: boolean; artifact: string };
+	version: 1;
+	taskId: string;
+	owner: string;
+	headSha: string;
+	configSha256: string;
+	checks: {
+		id: string;
+		status: "pass" | "fail" | "skipped" | "na";
+		sha: string;
+		artifact: string;
+	}[];
+	review: {
+		sha: string;
+		status: "approved" | "changes-requested";
+		human: boolean;
+		artifact: string;
+	};
 	duplicatePrCheck: { sha: string; status: "clear" | "reuse"; artifact: string };
 	benchmark: {
-		onboardingSeconds: number | null; ciSeconds: number | null; reviewRounds: number | null;
-		escapedDefects: number | null; costPerAcceptedChange: number | null; currency: string;
+		onboardingSeconds: number | null;
+		ciSeconds: number | null;
+		reviewRounds: number | null;
+		escapedDefects: number | null;
+		costPerAcceptedChange: number | null;
+		currency: string;
 	};
 };
 type Nodes = Map<string, Task["tasks"][number]>;
@@ -48,7 +76,10 @@ function cycleProblems(task: Task, nodes: Nodes): string[] {
 	const visiting = new Set<string>();
 	const visited = new Set<string>();
 	const visit = (id: string): void => {
-		if (visiting.has(id)) { problems.push(`dependency cycle: ${id}`); return; }
+		if (visiting.has(id)) {
+			problems.push(`dependency cycle: ${id}`);
+			return;
+		}
 		if (visited.has(id)) return;
 		visiting.add(id);
 		for (const dependency of nodes.get(id)?.dependsOn ?? []) visit(dependency);
@@ -80,8 +111,10 @@ function dagProblems(task: Task): string[] {
 		problems.push("duplicate task/master id");
 	}
 	return [
-		...problems, ...nodeProblems(task, nodes),
-		...cycleProblems(task, nodes), ...claimProblems(task, nodes),
+		...problems,
+		...nodeProblems(task, nodes),
+		...cycleProblems(task, nodes),
+		...claimProblems(task, nodes),
 	];
 }
 
@@ -119,7 +152,11 @@ function checkProblems(config: Adoption, evidence: Evidence, sha: string): strin
 
 function reviewProblems(evidence: Evidence, sha: string): string[] {
 	const problems: string[] = [];
-	if (evidence.review.sha !== sha || !evidence.review.human || evidence.review.status !== "approved") {
+	if (
+		evidence.review.sha !== sha ||
+		!evidence.review.human ||
+		evidence.review.status !== "approved"
+	) {
 		problems.push("human review missing, stale or not approved");
 	}
 	if (evidence.duplicatePrCheck.sha !== sha || evidence.duplicatePrCheck.status !== "clear") {
@@ -135,11 +172,19 @@ export async function check(config: Adoption, taskPath: string, evidencePath: st
 	const task = await document<Task>("task", taskPath);
 	const evidence = await document<Evidence>("evidence", evidencePath);
 	const failures = [
-		...dagProblems(task), ...identityProblems(config, task, evidence, sha),
-		...checkProblems(config, evidence, sha), ...reviewProblems(evidence, sha),
+		...dagProblems(task),
+		...identityProblems(config, task, evidence, sha),
+		...checkProblems(config, evidence, sha),
+		...reviewProblems(evidence, sha),
 	];
 	return {
-		version: 1, verdict: failures.length ? "NO-GO" : "GO", mode: config.mode, headSha: sha,
-		failures, benchmark: evidence.benchmark, humanDecisionRequired: true, autoMerge: false,
+		version: 1,
+		verdict: failures.length ? "NO-GO" : "GO",
+		mode: config.mode,
+		headSha: sha,
+		failures,
+		benchmark: evidence.benchmark,
+		humanDecisionRequired: true,
+		autoMerge: false,
 	};
 }
