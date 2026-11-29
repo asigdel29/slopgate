@@ -3,15 +3,15 @@ name: Factory acceptance
 on:
   pull_request:
     paths:
-      - 'src/**'
-      - 'bin/**'
-      - 'factory/**'
-      - 'examples/factory/**'
-      - 'test/**'
-      - 'package.json'
-      - 'bun.lock'
-      - '.bun-version'
-      - '.github/workflows/factory-acceptance.yml'
+      - "src/**"
+      - "bin/**"
+      - "factory/**"
+      - "examples/factory/**"
+      - "test/**"
+      - "package.json"
+      - "bun.lock"
+      - ".bun-version"
+      - ".github/workflows/factory-acceptance.yml"
 permissions:
   contents: read
 jobs:

@@ -3,10 +3,15 @@
   "sourcePin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "mode": "report-only",
   "stack": ["typescript", "bun"],
-  "components": [{"id": "fixture-service", "path": "src", "owner": "fixture-builder"}],
-  "checks": [{"id": "unit", "argv": ["bun", "test"], "required": true}],
+  "components": [{ "id": "fixture-service", "path": "src", "owner": "fixture-builder" }],
+  "checks": [{ "id": "unit", "argv": ["bun", "test"], "required": true }],
   "adapters": ["claude", "codex", "copilot"],
   "tracker": "github",
-  "approvals": {"install": true, "externalWrites": true, "deployment": true, "humanDecision": true},
+  "approvals": {
+    "install": true,
+    "externalWrites": true,
+    "deployment": true,
+    "humanDecision": true
+  },
   "autoMerge": false
 }

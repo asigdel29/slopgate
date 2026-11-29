@@ -9,10 +9,10 @@ import { runFactory } from "../src/factory.ts";
 const args = process.argv.slice(2);
 const [command, ...rest] = args;
 try {
-  if (command === "init") await runInit(rest);
-  else if (command === "factory") process.exitCode = await runFactory(rest);
-  else process.exitCode = await runGate(args);
+	if (command === "init") await runInit(rest);
+	else if (command === "factory") process.exitCode = await runFactory(rest);
+	else process.exitCode = await runGate(args);
 } catch (err) {
-  console.error(`slopgate: ${err instanceof Error ? err.message : String(err)}`);
-  process.exitCode = 2;
+	console.error(`slopgate: ${err instanceof Error ? err.message : String(err)}`);
+	process.exitCode = 2;
 }
