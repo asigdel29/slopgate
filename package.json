@@ -39,14 +39,14 @@
     "self": "bun bin/slopgate.ts --report"
   },
   "dependencies": {
-    "@ast-grep/cli": "0.51.3",
-    "jscpd": "5.4.3"
+    "@ast-grep/cli": "0.51.4",
+    "jscpd": "5.5.0"
   },
   "devDependencies": {
-    "@types/bun": "1.4.4",
+    "@types/bun": "1.5.0",
     "knip": "6.46.1",
     "oxfmt": "0.79.0",
     "oxlint": "1.94.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   }
 }
